@@ -21,6 +21,7 @@ class Game {
     this.cam = new Camera();
     this.P = new Particles();
     this.sound = new Sound();
+    this.audio = new AudioDirector(this, this.sound);
     this.fx = new Effects(this.P, this.sound, this);
     this.ui = new UI(this.over, this);
     this.debug = new DebugTools(this);
@@ -38,7 +39,7 @@ class Game {
     this.genPick = [0, 0];
     this.speed = 1; this.paused = false; this.runMode = false;
     this.player = 0;
-    this.clock = 0; this.acc = 0; this.wearT = 0; this.drumT = 0;
+    this.clock = 0; this.acc = 0; this.wearT = 0;
     this.zi = 3;
     this.follow = false;
     this.autoZoom = false;
@@ -128,9 +129,11 @@ class Game {
     this.mode = 'battle';
     this.speed = 1;
     this.endT = undefined;
+    if (this.audio) this.audio.setMode('battle');
     if (this.player === 2) {
       // Watching: start at once, from the flank, with the camera on the fighting.
       this.paused = false;
+      if (this.audio) this.audio.setPaused(false);
       this.follow = true;
       this.setZoom(2);
       this.cam.yaw = Math.PI / 2;
@@ -140,6 +143,7 @@ class Game {
       return;
     }
     this.paused = true;
+    if (this.audio) this.audio.setPaused(true);
     this.follow = false;
     this.setZoom(3);
     this.cam.yaw = this.player === 0 ? Math.PI : 0;
@@ -163,6 +167,7 @@ class Game {
     this.mode = 'menu';
     this.paused = false;
     this.speed = 1;
+    if (this.audio) { this.audio.setPaused(false); this.audio.setMode('menu'); }
     this.load(this.pickS, true);
     this.lookAt(this.map.W / 2, this.map.H / 2);
   }
@@ -174,7 +179,11 @@ class Game {
     this.follow = false;
     this.director.panTo(clamp(x, 4, this.map.W - 4), clamp(z, 4, this.map.H - 4));
   }
-  togglePause() { this.paused = !this.paused; if (this.paused && this.rec && !this.rec.done) this.rec.paused.n++; }
+  togglePause() {
+    this.paused = !this.paused;
+    if (this.audio) { this.audio.setPaused(this.paused); this.audio.uiPauseRuffle(); }
+    if (this.paused && this.rec && !this.rec.done) this.rec.paused.n++;
+  }
   // The last twenty replays are kept in the browser; F9 saves the latest as a file.
   keepReplay(rec) {
     try { const q = JSON.parse(localStorage.getItem('ph.replays') || '[]'); q.push(rec); localStorage.setItem('ph.replays', JSON.stringify(q.slice(-20))); } catch (e) { /* storage blocked or full */ }
@@ -226,6 +235,7 @@ class Game {
     if (rec) { rec.step++; if (sim.over) { Replay.finish(rec, sim); this.keepReplay(rec); } }
     for (const e of sim.fx) this.fx.handle(sim, e);
     sim.fx.length = 0;
+    if (this.audio) this.audio.flush();
     // Observe General & battle state for the director, despatch log, phase banner and recorder.
     this.director.observe(sim, this.ai);
     if (this.mode === 'battle') {
@@ -240,6 +250,7 @@ class Game {
       if (this.endT <= 0) {
         this.mode = 'end';
         this.endT = undefined;
+        if (this.audio) this.audio.setMode('end');
         if (this.recorder) this.recorder.sample(sim, this.ai, true);
         if (this.atlas) this.atlas.enterEnd();
       }
@@ -299,15 +310,16 @@ class Game {
     if (running) {
       this.acc += sdt;
       let n = 0;
-      while (this.acc >= DT && n < 8) { this.simStep(); trailEffects(this.fx, this.sim, DT); this.acc -= DT; n++; }
+      while (this.acc >= DT && n < 8) {
+        this.fx.stepOffset = (n * DT) / Math.max(1, this.speed);
+        this.simStep();
+        trailEffects(this.fx, this.sim, DT);
+        this.acc -= DT;
+        n++;
+      }
+      this.fx.stepOffset = 0;
       if (n === 8) this.acc = 0;
       if (n) this.R.press(this.sim, n * DT);
-      this.drumT -= sdt;
-      if (this.drumT <= 0) {
-        this.drumT = 0.5;
-        const march = this.sim.units.find((u) => !u.gone && u.cat === 'inf' && u.path && u.side === this.player);
-        if (march) this.fx.playAt('drum', march.x, march.z, 0.55);
-      }
     }
     if (sdt > 0) this.P.update(sdt, this.map);
     this.wearT -= dt;
@@ -317,6 +329,7 @@ class Game {
       this.R.updateWear();
     }
     this.cam.update();
+    if (this.audio) this.audio.update(dt, running);
     if (this.mode === 'battle') this.layers.update();
     drawWorld(this.R, this.sim, this.cam, this.clock, this.mode === 'battle' ? this.ui.sel : null, clamp(this.acc / DT, 0, 1));
     // Smoke would hide a map layer, so it is left out while one shows.
@@ -327,9 +340,14 @@ class Game {
   // Dev hook: runs the battle forward with no frames drawn.
   fastForward(seconds) {
     const n = Math.round(seconds / DT);
-    for (let i = 0; i < n; i++) {
-      this.simStep();
-      if (i > n - 400) { trailEffects(this.fx, this.sim, DT); this.P.update(DT, this.map); }
+    this.sound.hold = true;
+    try {
+      for (let i = 0; i < n; i++) {
+        this.simStep();
+        if (i > n - 400) { trailEffects(this.fx, this.sim, DT); this.P.update(DT, this.map); }
+      }
+    } finally {
+      this.sound.hold = false;
     }
     this.sim.wearDirty = false;
     this.R.updateWear();

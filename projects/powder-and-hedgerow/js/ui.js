@@ -300,12 +300,13 @@ class UI {
     if (!moved || (under && under.side !== g.player && pts.length < 6 && !front)) {
       if (under && under.side !== g.player) {
         for (const u of units) sim.orderAttack(u, under);
+        if (g.audio) g.audio.uiOrder(units[0].cat);
         return;
       }
       const b = sim.map.ob[sim.map.idx(w[0], w[1])] === OB.BUILDING ? sim.map.nearestBuilding(w[0], w[1], 12) : null;
       if (b && !b.garrison) {
         const inf = units.find((u) => u.cat === 'inf');
-        if (inf) { sim.orderGarrison(inf, b); return; }
+        if (inf) { sim.orderGarrison(inf, b); if (g.audio) g.audio.uiOrder('inf'); return; }
       }
     }
     const sketch = pts.length < 2 ? [[units.reduce((s, u) => s + u.x, 0) / units.length, units.reduce((s, u) => s + u.z, 0) / units.length], w] : pts;
@@ -331,6 +332,7 @@ class UI {
         this.moveFeedback.set(u, { status: adjusted ? 'Adjusted' : 'Accepted', mark: adjusted ? target : null });
       }
     }
+    if (g.audio) g.audio.uiOrder(units[0].cat);
   }
   // Turns a sketch into one order per unit. Several units go abreast with a small interval
   // between them, ordered as they stand now, so nobody crosses another's front. A frontage
@@ -466,7 +468,12 @@ class UI {
       case 'f': forSel((u) => sim.orderHold(u, !u.hold)); break;
       case 'r': if (g.player !== 2) g.runMode = !g.runMode; break;
       case 'l': forSel((u) => sim.orderLimber(u)); break;
-      case 'm': g.sound.toggle(); break;
+      case 'm':
+        if (e.shiftKey) {
+          const off = g.sound.toggleMusic();
+          g.note(null, off ? 'Drums, fifes and bugles muted (Shift+M)' : 'Drums, fifes and bugles on');
+        } else g.sound.toggle();
+        break;
       case '+': case '=': g.speedUp(1); break;
       case '-': g.speedUp(-1); break;
       case 'Tab': this.cycle(); break;

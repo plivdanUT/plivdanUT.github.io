@@ -213,438 +213,17 @@ class Particles {
   }
 }
 
-class Sound {
-  constructor() { this.ctx = null; this.muted = false; this.last = {}; this.vol = 0.85; this.step = 0; }
-  init() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    const c = this.ctx = new AC();
-    const sr = c.sampleRate;
-
-    // Warm analog-style mastering chain: dry + outdoor reverb -> gentle warm EQ tilt ->
-    // soft tanh saturation (tames harsh peaks) -> glue compressor -> master gain.
-    this.dry = c.createGain();
-    this.dry.gain.value = 1.0;
-
-    this.wetSend = c.createGain();
-    this.wetSend.gain.value = 0.42;
-    const conv = c.createConvolver();
-    conv.buffer = this.buildFieldIR(c, 2.2);
-    const wetLP = c.createBiquadFilter();
-    wetLP.type = 'lowpass'; wetLP.frequency.value = 2100; wetLP.Q.value = 0.5;
-    this.wetSend.connect(conv);
-    conv.connect(wetLP);
-
-    const lowShelf = c.createBiquadFilter();
-    lowShelf.type = 'lowshelf'; lowShelf.frequency.value = 145; lowShelf.gain.value = 2.0;
-    const highShelf = c.createBiquadFilter();
-    highShelf.type = 'highshelf'; highShelf.frequency.value = 4600; highShelf.gain.value = -3.2;
-
-    const shaper = c.createWaveShaper();
-    shaper.curve = this.softClipCurve(1.45);
-    shaper.oversample = '2x';
-
-    const comp = c.createDynamicsCompressor();
-    comp.threshold.value = -13; comp.knee.value = 18; comp.ratio.value = 4;
-    comp.attack.value = 0.008; comp.release.value = 0.18;
-
-    this.master = c.createGain();
-    this.master.gain.value = this.muted ? 0 : this.vol;
-
-    this.dry.connect(lowShelf);
-    wetLP.connect(lowShelf);
-    lowShelf.connect(highShelf);
-    highShelf.connect(shaper);
-    shaper.connect(comp);
-    comp.connect(this.master);
-    this.master.connect(c.destination);
-
-    // Three pre-baked 3s noise palettes: white (brief cracks), pink (natural acoustic body),
-    // and brown/red (deep black-powder cannon roar & rolling valley thunder).
-    const len = sr * 3;
-    this.noise = c.createBuffer(1, len, sr);
-    this.pink = c.createBuffer(1, len, sr);
-    this.brown = c.createBuffer(1, len, sr);
-    const dw = this.noise.getChannelData(0);
-    const dp = this.pink.getChannelData(0);
-    const db = this.brown.getChannelData(0);
-    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, lastB = 0;
-    for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1;
-      dw[i] = w;
-      b0 = 0.99886 * b0 + w * 0.0555179;
-      b1 = 0.99332 * b1 + w * 0.0750759;
-      b2 = 0.96900 * b2 + w * 0.1538520;
-      b3 = 0.86650 * b3 + w * 0.3104856;
-      b4 = 0.55000 * b4 + w * 0.5329522;
-      b5 = -0.7616 * b5 - w * 0.0168980;
-      dp[i] = clamp((b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.14, -1, 1);
-      b6 = w * 0.115926;
-      lastB = (lastB + 0.032 * w) / 1.032;
-      db[i] = clamp(lastB * 3.1, -1, 1);
-    }
-    this.satCurve = this.softClipCurve(2.6);
-  }
-  softClipCurve(drive = 1.5) {
-    const n = 2048, curve = new Float32Array(n);
-    const norm = Math.tanh(drive);
-    for (let i = 0; i < n; i++) {
-      const x = (i * 2) / (n - 1) - 1;
-      curve[i] = Math.tanh(x * drive) / norm;
-    }
-    return curve;
-  }
-  // Procedural stereo outdoor battlefield impulse response: sparse terrain/building early
-  // reflections followed by a warm, progressively low-passed rolling countryside tail.
-  buildFieldIR(c, dur) {
-    const sr = c.sampleRate, len = Math.floor(sr * dur);
-    const ir = c.createBuffer(2, len, sr);
-    for (let ch = 0; ch < 2; ch++) {
-      const out = ir.getChannelData(ch);
-      let lp = 0;
-      for (let i = 0; i < len; i++) {
-        const t = i / sr, u = t / dur;
-        // Progressive air-absorption smoothing: bright early reflections, dark rolling tail.
-        const alpha = 0.04 + 0.24 * Math.pow(1 - u, 2.2);
-        const raw = Math.random() * 2 - 1;
-        lp += alpha * (raw - lp);
-        const env = (t < 0.018 ? t / 0.018 : Math.exp(-t * 2.15)) * (1 - u);
-        out[i] = lp * env * 0.55;
-      }
-      // Subtle discrete hillside / farmhouse echoes (45..210 ms), slightly different L/R for width.
-      const taps = ch === 0 ? [[0.048, 0.28], [0.115, 0.20], [0.195, 0.13]] : [[0.062, 0.26], [0.138, 0.18], [0.225, 0.12]];
-      for (const [dt, amp] of taps) {
-        const idx = Math.floor(dt * sr);
-        for (let k = 0; k < 240 && idx + k < len; k++) {
-          out[idx + k] += (Math.random() * 2 - 1) * amp * Math.exp(-k / 75);
-        }
-      }
-    }
-    return ir;
-  }
-  toggle() { this.muted = !this.muted; if (this.master) this.master.gain.value = this.muted ? 0 : this.vol; return this.muted; }
-  gate(key, gap) {
-    const now = this.ctx.currentTime;
-    const prev = this.last[key];
-    if (prev !== undefined && prev + gap > now) return false;
-    this.last[key] = now;
-    return true;
-  }
-  // Routes a finished sound node into stereo panner, dry bus, and outdoor reverb bus.
-  route(node, pan = 0, wet = 0.22) {
-    const c = this.ctx;
-    let out = node;
-    if (c.createStereoPanner && Math.abs(pan) > 0.01) {
-      const p = c.createStereoPanner();
-      p.pan.value = clamp(pan, -0.88, 0.88);
-      node.connect(p);
-      out = p;
-    }
-    out.connect(this.dry);
-    if (wet > 0.01) {
-      const wg = c.createGain();
-      wg.gain.value = wet;
-      out.connect(wg);
-      wg.connect(this.wetSend);
-    }
-  }
-  // Shaped noise burst with selectable color ('white'|'pink'|'brown'), optional frequency sweep,
-  // attack time, saturation, stereo pan, and reverb send.
-  noiseBurst(color, type, f0, f1, q, dur, gain, opt = null) {
-    const c = this.ctx, o = opt || {};
-    const t = c.currentTime + (o.delay || 0);
-    const atk = o.atk !== undefined ? o.atk : 0.004;
-    const s = c.createBufferSource();
-    s.buffer = color === 'brown' ? this.brown : color === 'pink' ? this.pink : this.noise;
-    s.loop = true;
-    const f = c.createBiquadFilter();
-    f.type = type;
-    f.frequency.setValueAtTime(clamp(f0, 28, 16000), t);
-    if (f1 && f1 !== f0) f.frequency.exponentialRampToValueAtTime(clamp(f1, 28, 16000), t + dur);
-    f.Q.value = q;
-    const g = c.createGain();
-    const pk = Math.max(0.0005, gain);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(pk, t + Math.max(0.001, atk));
-    g.gain.exponentialRampToValueAtTime(0.0004, t + Math.max(atk + 0.01, dur));
-    let tail = f;
-    if (o.lp) {
-      const lp = c.createBiquadFilter();
-      lp.type = 'lowpass'; lp.frequency.value = clamp(o.lp, 80, 16000); lp.Q.value = 0.5;
-      f.connect(lp); tail = lp;
-    }
-    if (o.sat) {
-      const sh = c.createWaveShaper();
-      sh.curve = this.satCurve;
-      tail.connect(sh); tail = sh;
-    }
-    s.connect(f); tail.connect(g);
-    this.route(g, o.pan || 0, o.wet !== undefined ? o.wet : 0.22);
-    s.start(t, Math.random() * 2.2);
-    s.stop(t + dur + 0.06);
-  }
-  // Shaped oscillator tone with optional lowpass filter, pitch sweep, attack, pan, and reverb.
-  tone(type, f0, f1, dur, gain, opt = null) {
-    const c = this.ctx, o = typeof opt === 'number' ? { delay: opt } : (opt || {});
-    const t = c.currentTime + (o.delay || 0);
-    const atk = o.atk !== undefined ? o.atk : 0.008;
-    const osc = c.createOscillator();
-    osc.type = type;
-    osc.frequency.setValueAtTime(clamp(f0, 18, 14000), t);
-    if (f1 && f1 !== f0) osc.frequency.exponentialRampToValueAtTime(clamp(f1, 18, 14000), t + dur);
-    const g = c.createGain();
-    const pk = Math.max(0.0005, gain);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(pk, t + Math.max(0.001, atk));
-    g.gain.exponentialRampToValueAtTime(0.0004, t + Math.max(atk + 0.01, dur));
-    let tail = osc;
-    if (o.lp) {
-      const lp = c.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(clamp(o.lp, 60, 16000), t);
-      if (o.lp1) lp.frequency.exponentialRampToValueAtTime(clamp(o.lp1, 60, 16000), t + dur);
-      lp.Q.value = o.lq || 0.7;
-      osc.connect(lp); tail = lp;
-    }
-    tail.connect(g);
-    this.route(g, o.pan || 0, o.wet !== undefined ? o.wet : 0.15);
-    osc.start(t); osc.stop(t + dur + 0.06);
-  }
-  // Authentic Napoleonic brass bugle note: dual detuned sawtooth through dynamic brass formant filter + lip vibrato.
-  brassNote(freq, dur, gain, delay, pan, wet) {
-    const c = this.ctx, t = c.currentTime + delay;
-    const o1 = c.createOscillator(), o2 = c.createOscillator();
-    o1.type = 'sawtooth'; o2.type = 'sawtooth';
-    o1.frequency.setValueAtTime(freq * 0.992, t);
-    o1.frequency.exponentialRampToValueAtTime(freq, t + 0.032);
-    o2.frequency.setValueAtTime(freq * 1.004, t);
-    o2.frequency.exponentialRampToValueAtTime(freq * 1.0028, t + 0.032);
-    // Gentle lip vibrato settling in after attack.
-    const lfo = c.createOscillator(), lfoG = c.createGain();
-    lfo.frequency.value = 5.4;
-    lfoG.gain.setValueAtTime(0.01, t);
-    lfoG.gain.linearRampToValueAtTime(freq * 0.0055, t + Math.min(0.11, dur * 0.5));
-    lfo.connect(lfoG); lfoG.connect(o1.frequency); lfoG.connect(o2.frequency);
-    // Brass bell formant: swells open on breath attack, warms on sustain.
-    const lp = c.createBiquadFilter();
-    lp.type = 'lowpass'; lp.Q.value = 1.7;
-    lp.frequency.setValueAtTime(480, t);
-    lp.frequency.exponentialRampToValueAtTime(Math.min(2400, freq * 3.4), t + 0.045);
-    lp.frequency.exponentialRampToValueAtTime(Math.min(1650, freq * 2.4), t + dur);
-    const body = c.createBiquadFilter();
-    body.type = 'peaking'; body.frequency.value = 780; body.Q.value = 1.4; body.gain.value = 3.2;
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(gain, t + 0.028);
-    g.gain.setValueAtTime(gain * 0.92, t + Math.max(0.035, dur - 0.045));
-    g.gain.exponentialRampToValueAtTime(0.0004, t + dur + 0.04);
-    o1.connect(lp); o2.connect(lp); lp.connect(body); body.connect(g);
-    this.route(g, pan, wet);
-    o1.start(t); o2.start(t); lfo.start(t);
-    o1.stop(t + dur + 0.08); o2.stop(t + dur + 0.08); lfo.stop(t + dur + 0.08);
-  }
-  play(name, v = 1, opt = null) {
-    if (!this.ctx || this.muted || v < 0.02) return;
-    const o = opt || {};
-    const pan = o.pan || 0;
-    const dist = clamp(o.dist || 0, 0, 1);
-    // Physical air absorption: distant outdoor sounds lose high frequencies and gain valley reverb.
-    const air = 1 - dist * 0.62;
-    const wetBase = 0.18 + dist * 0.42;
-    const jit = 0.9 + Math.random() * 0.2;
-
-    switch (name) {
-      case 'musket': {
-        if (!this.gate('musket', 0.042)) return;
-        // 1. Dry flintlock powder crack (crisp 800-2400 Hz snap, air-damped, never tinny hiss).
-        this.noiseBurst('pink', 'bandpass', 1650 * air * jit, 760 * air, 0.72, 0.058, 0.62 * v, { atk: 0.001, sat: true, lp: 3800 * air, pan, wet: wetBase * 0.75 });
-        // 2. Warm chest/muzzle punch.
-        this.tone('triangle', 175 * jit, 58, 0.068, 0.21 * v, { atk: 0.002, lp: 460 * air, pan, wet: 0.1 });
-        // 3. Rolling black-powder body & outdoor reflection.
-        this.noiseBurst('brown', 'lowpass', 480 * air * jit, 175, 0.6, 0.22, 0.21 * v, { atk: 0.005, pan, wet: wetBase * 1.15 });
-        break;
-      }
-      case 'volley': {
-        if (!this.gate('volley', 0.22)) return;
-        // Suppress individual musket cracks emitted on the same volley tick so the staggered sheet reads cleanly.
-        this.last.musket = this.ctx.currentTime + 0.14;
-        const n = clamp(o.n || 6, 3, 14);
-        const cracks = Math.min(6, Math.max(3, Math.round(n * 0.45)));
-        // Ripping sheet of staggered flintlock reports across the battalion front.
-        for (let i = 0; i < cracks; i++) {
-          const dl = i * 0.017 + Math.random() * 0.022;
-          const j = 0.85 + Math.random() * 0.3;
-          const sp = clamp(pan + (Math.random() - 0.5) * 0.18, -0.85, 0.85);
-          this.noiseBurst('pink', 'bandpass', 1550 * air * j, 640 * air, 0.72, 0.078, (0.44 + 0.03 * cracks) * v,
-            { delay: dl, atk: 0.002, sat: true, lp: 3600 * air, pan: sp, wet: wetBase * 0.9 });
-        }
-        // Collective deep musketry roar that rolls across the countryside.
-        this.tone('sine', 128, 44, 0.20, 0.22 * v, { atk: 0.008, pan, wet: 0.15 });
-        this.noiseBurst('brown', 'lowpass', 460 * air, 150, 0.65, 0.50, 0.38 * v, { atk: 0.012, sat: true, pan, wet: wetBase * 1.35 });
-        break;
-      }
-      case 'cannon': {
-        if (!this.gate('cannon', 0.085)) return;
-        const big = !!o.big, wt = big ? 1.16 : 1.0, pS = big ? 0.86 : 1.0;
-        // 1. Earth-shaking sub-bass bore shockwave.
-        this.tone('sine', 86 * pS * jit, 23 * pS, big ? 0.95 : 0.78, 0.78 * wt * v, { atk: 0.004, pan, wet: 0.18 });
-        this.tone('triangle', 142 * pS * jit, 42 * pS, 0.24, 0.34 * wt * v, { atk: 0.003, lp: 340 * air, pan, wet: 0.12 });
-        // 2. Thick saturated black-powder blast sweeping downward in frequency.
-        this.noiseBurst('brown', 'lowpass', 440 * air * jit, 95, 0.7, big ? 1.25 : 1.05, 0.84 * wt * v,
-          { atk: 0.005, sat: true, pan, wet: 0.52 + dist * 0.35 });
-        // 3. Authoritative mid-band muzzle bark (cuts through on small speakers, zero harsh fizz).
-        this.noiseBurst('pink', 'bandpass', 780 * air * jit, 280, 0.68, 0.15, 0.64 * wt * v,
-          { atk: 0.002, sat: true, lp: 2800 * air, pan, wet: 0.38 });
-        // 4. Rolling valley thunder tail.
-        this.noiseBurst('brown', 'lowpass', 210 * air, 75, 0.5, 1.35, 0.34 * wt * v,
-          { delay: 0.18, atk: 0.08, pan: pan * 0.6, wet: 0.75 });
-        break;
-      }
-      case 'rocket': {
-        if (!this.gate('rocket', 0.18)) return;
-        // Congreve rocket: roaring solid-fuel black-powder jet + combustion throat + flutter (no cartoon laser!).
-        this.noiseBurst('pink', 'bandpass', 880 * air * jit, 1950 * air, 0.85, 0.40, 0.56 * v,
-          { atk: 0.025, lp: 3600 * air, pan, wet: wetBase });
-        this.noiseBurst('pink', 'bandpass', 1800 * air * jit, 960 * air, 0.95, 0.68, 0.44 * v,
-          { delay: 0.22, atk: 0.06, lp: 3400 * air, pan, wet: wetBase * 1.2 });
-        this.noiseBurst('brown', 'lowpass', 360 * air, 150, 0.75, 0.90, 0.28 * v,
-          { atk: 0.03, sat: true, pan, wet: wetBase });
-        // Rocket-stick ignition hiss pulse.
-        this.noiseBurst('pink', 'bandpass', 2250 * air, 1300 * air, 1.4, 0.18, 0.22 * v,
-          { delay: 0.06, atk: 0.01, lp: 3800 * air, pan, wet: 0.2 });
-        break;
-      }
-      case 'boom': {
-        if (!this.gate('boom', 0.095)) return;
-        this.tone('sine', 78 * jit, 22, 0.62, 0.64 * v, { atk: 0.004, pan, wet: 0.22 });
-        this.noiseBurst('brown', 'lowpass', 620 * air * jit, 105, 0.65, 0.82, 0.70 * v,
-          { atk: 0.005, sat: true, pan, wet: 0.48 + dist * 0.32 });
-        this.noiseBurst('pink', 'bandpass', 940 * air, 320, 0.72, 0.26, 0.48 * v,
-          { delay: 0.015, atk: 0.005, lp: 2800 * air, pan, wet: wetBase });
-        break;
-      }
-      case 'thud': {
-        if (!this.gate('thud', 0.065)) return;
-        // Heavy roundshot / mud earth impact: deep turf thump + muffled clod heave.
-        this.tone('sine', 88 * jit, 32, 0.17, 0.36 * v, { atk: 0.003, pan, wet: 0.12 });
-        this.noiseBurst('brown', 'lowpass', 250 * air * jit, 95, 0.75, 0.24, 0.42 * v, { atk: 0.004, pan, wet: wetBase * 0.7 });
-        break;
-      }
-      case 'masonry': {
-        if (!this.gate('masonry', 0.075)) return;
-        // Stone wall / farmhouse hit: dry brittle fracture + low structural thud + cascading rubble.
-        this.tone('triangle', 124 * jit, 46, 0.13, 0.24 * v, { atk: 0.003, lp: 320, pan, wet: 0.15 });
-        this.noiseBurst('pink', 'bandpass', 1280 * air * jit, 540 * air, 0.85, 0.065, 0.52 * v, { atk: 0.002, lp: 3500 * air, pan, wet: wetBase });
-        this.noiseBurst('pink', 'bandpass', 880 * air, 440, 0.85, 0.18, 0.28 * v, { delay: 0.045, atk: 0.01, lp: 2800 * air, pan, wet: wetBase });
-        this.noiseBurst('pink', 'bandpass', 1120 * air, 560, 1.0, 0.14, 0.20 * v, { delay: 0.11, atk: 0.01, lp: 2800 * air, pan, wet: wetBase });
-        break;
-      }
-      case 'splinter': {
-        if (!this.gate('splinter', 0.07)) return;
-        // Timber / carriage / fence splinter: woody resonant crack.
-        this.tone('triangle', 240 * jit, 102, 0.06, 0.18 * v, { atk: 0.002, lp: 720 * air, pan, wet: 0.12 });
-        this.noiseBurst('pink', 'bandpass', 1020 * air * jit, 580 * air, 1.15, 0.075, 0.48 * v, { atk: 0.002, lp: 3400 * air, pan, wet: wetBase * 0.8 });
-        this.noiseBurst('white', 'bandpass', 1650 * air * jit, 920 * air, 1.1, 0.032, 0.26 * v, { atk: 0.001, lp: 3600 * air, pan, wet: 0.15 });
-        break;
-      }
-      case 'collapse': {
-        if (!this.gate('collapse', 0.18)) return;
-        // Roof / wall cave-in: deep rumbling masonry & timber crash.
-        this.tone('sine', 68, 22, 0.65, 0.48 * v, { atk: 0.01, pan, wet: 0.25 });
-        this.noiseBurst('brown', 'lowpass', 300 * air, 85, 0.6, 1.25, 0.66 * v, { atk: 0.02, sat: true, pan, wet: 0.55 });
-        for (let i = 0; i < 4; i++) {
-          const dl = 0.04 + i * 0.095 + Math.random() * 0.04;
-          this.noiseBurst('pink', 'bandpass', (1050 - i * 120) * air, 380, 0.82, 0.22, (0.44 - i * 0.06) * v,
-            { delay: dl, atk: 0.008, lp: 3000 * air, pan: clamp(pan + (Math.random() - 0.5) * 0.16, -0.85, 0.85), wet: 0.42 });
-        }
-        break;
-      }
-      case 'splash': {
-        if (!this.gate('splash', 0.085)) return;
-        // Weighted water plunge + foamy spray cascade (wet, never dry white hiss).
-        this.tone('sine', 155 * jit, 56, 0.15, 0.22 * v, { atk: 0.004, pan, wet: 0.14 });
-        this.noiseBurst('pink', 'bandpass', 620 * air * jit, 1650 * air, 0.78, 0.17, 0.44 * v, { atk: 0.01, lp: 3400 * air, pan, wet: wetBase });
-        this.noiseBurst('pink', 'bandpass', 1350 * air, 520 * air, 0.75, 0.34, 0.36 * v, { delay: 0.08, atk: 0.025, lp: 3000 * air, pan, wet: wetBase });
-        this.noiseBurst('brown', 'lowpass', 300 * air, 130, 0.7, 0.26, 0.18 * v, { atk: 0.006, pan, wet: 0.2 });
-        break;
-      }
-      case 'fireStart': {
-        if (!this.gate('fireStart', 0.35)) return;
-        this.noiseBurst('brown', 'lowpass', 340 * air, 150, 0.7, 0.52, 0.32 * v, { atk: 0.04, pan, wet: 0.3 });
-        this.noiseBurst('pink', 'bandpass', 1350 * air, 720 * air, 0.95, 0.20, 0.26 * v, { delay: 0.05, atk: 0.015, lp: 3000 * air, pan, wet: 0.22 });
-        break;
-      }
-      case 'clash': {
-        if (!this.gate('clash', 0.075)) return;
-        // Physical steel-on-steel bayonet/sabre clash: inharmonic damped partials + muted wooden/leather knock.
-        const f0 = (920 + Math.random() * 520) * (0.7 + 0.3 * air);
-        this.tone('sine', f0, f0 * 0.97, 0.10, 0.085 * v, { atk: 0.001, lp: 3800 * air, pan, wet: wetBase * 0.8 });
-        this.tone('triangle', f0 * 2.34, f0 * 2.28, 0.065, 0.050 * v, { atk: 0.001, lp: 4000 * air, pan, wet: wetBase * 0.7 });
-        this.tone('sine', f0 * 3.81, f0 * 3.74, 0.042, 0.026 * v, { atk: 0.001, lp: 4200 * air, pan, wet: wetBase * 0.5 });
-        this.noiseBurst('pink', 'bandpass', 2200 * air, 1200 * air, 1.4, 0.024, 0.13 * v, { atk: 0.001, lp: 3800 * air, pan, wet: 0.12 });
-        this.tone('triangle', 175 * jit, 88, 0.045, 0.11 * v, { atk: 0.002, lp: 360, pan, wet: 0.08 });
-        break;
-      }
-      case 'drum': {
-        if (!this.gate('drum', 0.11)) return;
-        // Rope-tensioned wooden Napoleonic field snare drum: alternating cadence + occasional flam.
-        const beat = this.step++ & 3;
-        const acc = beat === 0 ? 1.15 : beat === 2 ? 0.95 : 0.76;
-        const hit = (dl, a) => {
-          this.tone('triangle', 154 * jit, 108, 0.09, 0.22 * a * v, { delay: dl, atk: 0.002, lp: 420 * air, pan, wet: wetBase * 0.85 });
-          this.noiseBurst('pink', 'bandpass', 1380 * air * jit, 860 * air, 0.68, 0.088, 0.44 * a * v,
-            { delay: dl, atk: 0.002, lp: 3400 * air, pan, wet: wetBase * 0.95 });
-        };
-        if (beat === 0) hit(0, 0.42); // Crisp military grace-note flam on beat 1!
-        hit(beat === 0 ? 0.024 : 0, acc);
-        break;
-      }
-      case 'bugle': {
-        if (!this.gate('bugle', 1.8)) return;
-        // Classic Napoleonic cavalry/infantry charge motif (G4 - C5 - E5 - G5) on warm copper brass.
-        const notes = [[392, 0.14, 0], [523.25, 0.14, 0.15], [659.25, 0.16, 0.30], [783.99, 0.42, 0.47]];
-        for (const [f, d, dl] of notes) this.brassNote(f, d, 0.105 * v, dl, pan, Math.max(0.45, wetBase));
-        break;
-      }
-      case 'click': {
-        // Warm wooden/mechanical UI click (zero 8-bit square chirp).
-        this.tone('triangle', 420, 175, 0.026, 0.11, { atk: 0.001, lp: 1500, wet: 0 });
-        this.noiseBurst('pink', 'bandpass', 1450, 900, 1.1, 0.016, 0.085, { atk: 0.001, lp: 2800, wet: 0 });
-        break;
-      }
-      default:
-    }
-  }
-}
+// Sound engine and camera-centred AudioDirector live in js/sound.js and js/soundscape.js.
 
 // Converts sim events into particles and sound. Muskets throw several overlapping puffs of
 // different sizes along the line of fire, so a volley builds an irregular bank of smoke.
 class Effects {
-  constructor(particles, sound, game) { this.P = particles; this.S = sound; this.game = game; }
+  constructor(particles, sound, game) { this.P = particles; this.S = sound; this.game = game; this.stepOffset = 0; }
   volumeAt(x, z) {
     if (!this.game || !this.game.cam) return 1;
     const c = this.game.cam;
     const d = Math.hypot(x - c.x, z - c.z) / (40 + c.hw * 1.3);
     return clamp(1.15 - d, 0, 1) * clamp(c.ppu / 5, 0.5, 1.1);
-  }
-  // Spatial audio parameters: distance attenuation, stereo pan from camera right axis, and
-  // normalized distance (0..1) for physical outdoor air-absorption & reverb mix.
-  spatial(x, z, scale = 1, extra = null) {
-    if (!this.game || !this.game.cam) return { v: scale, opt: extra };
-    const c = this.game.cam, dx = x - c.x, dz = z - c.z;
-    const span = 42 + c.hw * 1.32;
-    const rawD = Math.hypot(dx, dz) / span;
-    const v = clamp(1.15 - rawD, 0, 1) * clamp(c.ppu / 5, 0.5, 1.1) * scale;
-    const rx = c.right ? c.right[0] : 1, rz = c.right ? c.right[2] : 0;
-    const pan = clamp((dx * rx + dz * rz) / Math.max(18, c.hw * 1.15), -0.82, 0.82);
-    const dist = clamp(rawD * 0.85, 0, 1);
-    const opt = extra ? { ...extra, pan, dist } : { pan, dist };
-    return { v, opt };
-  }
-  playAt(name, x, z, scale = 1, extra = null) {
-    const sp = this.spatial(x, z, scale, extra);
-    this.S.play(name, sp.v, sp.opt);
   }
   smoke(x, y, z, vx, vy, vz, size, life, grow = 1.2, tone = 1, drag = 1.6, delay = 0, nozzle = false, opts = null) {
     this.P.add(x, y, z, vx, vy, vz, size, grow, life, tone, tone, tone, 0, drag,
@@ -737,7 +316,6 @@ class Effects {
         0.13 + Math.random() * 0.09, 0.5 + Math.random() * 0.35, col,
         { delay: 0.06 + (i % 4) * 0.02, grav: 18, ad: 0.7, bounce: -1, grow: -0.07 });
     }
-    this.playAt('splash', e.x, e.z);
   }
   // Heavy, stocky mud heave: chunky dark clods that thud and stick, low slumping mist, secondary splatter.
   emitMudspout(e, pal) {
@@ -765,7 +343,6 @@ class Effects {
         0.14 + Math.random() * 0.1, 0.55 + Math.random() * 0.35, col,
         { delay: 0.05 + (i % 3) * 0.02, grav: 20, bounce: 0 });
     }
-    this.playAt('thud', e.x, e.z, 1.1);
   }
   // Foot / hoof wade: deliberately tiny, low and brief so marching ranks read cleanly under big impacts.
   emitFootSplash(e, pal) {
@@ -817,7 +394,6 @@ class Effects {
         outer ? 1.1 + Math.random() * 0.7 : 1.3 + Math.random() * 0.8,
         St.dust, 0.85, 2.2, { delay: outer ? 0.04 + (i - 3) * 0.02 : i * 0.01, rise: 0.15 });
     }
-    this.playAt('masonry', e.x, e.z);
   }
   // Roof/shell collapse: mortar dust blowing outward from every wall, shower of tiles, stone and timber.
   emitCollapse(e, pal) {
@@ -849,7 +425,6 @@ class Effects {
         wood ? 0.18 + Math.random() * 0.12 : 0.24 + Math.random() * 0.14, 0.95 + Math.random() * 0.55, col,
         { delay: 0.05 + (i % 5) * 0.026, grav: wood ? 17 : 20, bounce: wood ? 0.42 : 0.26 });
     }
-    this.playAt('collapse', e.x, e.z, e.big ? 1.05 : 0.85);
   }
   // Wood impact: fast, lively pale-heartwood & dark-bark splinters with springy bounce + tight sawdust puff.
   emitSplinter(e, pal) {
@@ -875,7 +450,6 @@ class Effects {
         0.48 + Math.random() * 0.24, 0.55 + Math.random() * 0.4, Wd.sawdust, 0.5, 2.8,
         { delay: i * 0.015, rise: 0.08 });
     }
-    this.playAt('splinter', e.x, e.z);
   }
   // Shot through canopy/hedgerow: slow-falling, wind-drifting fluttering seasonal foliage (or winter snow/twigs).
   emitLeaves(e, pal) {
@@ -945,7 +519,6 @@ class Effects {
         0.18 + Math.random() * 0.12, 1.3 + Math.random() * 0.9, Lf.tones[i % Lf.tones.length],
         { delay: 0.04 + (i % 6) * 0.024, grav: 3.6, ad: 2.0, flutter: 1.9 });
     }
-    this.playAt('thud', e.x, e.z, 0.95);
   }
   // Roundshot ground graze: turf/road/crop/snow-aware dust plume and clod kick.
   emitGraze(e, pal, ground) {
@@ -976,7 +549,6 @@ class Effects {
         0.14 + Math.random() * 0.08, isCrop ? 0.9 + Math.random() * 0.5 : 0.5 + Math.random() * 0.3, col,
         isCrop ? { delay: 0.02 + i * 0.018, grav: 4.5, ad: 2.2, flutter: 1.4 } : { delay: 0.02, grav: 15, bounce: 0 });
     }
-    this.playAt('thud', e.x, e.z);
   }
   // Small bullet/canister ground puff: lean (2 particles) and season/ground-matched.
   emitDirt(e, pal, ground) {
@@ -994,7 +566,7 @@ class Effects {
       { grav: 18, bounce: isRoad ? 0.3 : 0 });
   }
   handle(sim, e) {
-    const S = this.S;
+    if (this.game && this.game.audio && (!this.S || !this.S.hold)) this.game.audio.event(e, this.stepOffset || 0);
     switch (e.t) {
       case 'musket': {
         const dx = Math.sin(e.dir), dz = Math.cos(e.dir);
@@ -1022,11 +594,9 @@ class Effects {
           this.smoke(x + dx * 2.2, y - 0.25, z + dz * 2.2, dx * 2.5, 0.1, dz * 2.5,
             2.3 + Math.random() * 0.8, 10 + Math.random() * 4, 0.55, 0.84, 1.15, 0.12, false, { rise: 0.08 });
         }
-        this.playAt('musket', e.x, e.z);
         break;
       }
       case 'volley': {
-        if (e.u) this.playAt('volley', e.u.x, e.u.z, 1.0, { n: e.n || 6 });
         break;
       }
       case 'cannon': {
@@ -1081,7 +651,6 @@ class Effects {
             dx * fwd + dz * lat, 0.9 + Math.random() * 1.5, dz * fwd - dx * lat,
             1.0 + Math.random() * 0.7, 0.9 + Math.random() * 0.9, dCol, 0.75, 2.5, { rise: 0.12 });
         }
-        this.playAt('cannon', e.x, e.z, 1.0, { big: !!e.big });
         break;
       }
       case 'graze':
@@ -1131,7 +700,6 @@ class Effects {
             Math.cos(a) * sp, 4.5 + Math.random() * 4.0, Math.sin(a) * sp,
             0.34 + Math.random() * 0.14, 0.9 + Math.random() * 0.8, { coal: true, grav: 0.9, ad: 1.3, flutter: 1.8 });
         }
-        this.playAt('fireStart', e.x, e.z);
         break;
       case 'dirt':
         this.emitDirt(e, this.palette(sim), this.groundAt(sim, e.x, e.z));
@@ -1162,7 +730,6 @@ class Effects {
             { rise: 0.65 });
         }
         this.smoke(e.x - dx * 0.6, e.y, e.z - dz * 0.6, -dx * 5, 0.2, -dz * 5, 1.2, 0.30, 1.4, 0.96, 2.5, 0, true, { rise: 0.4, hot: true });
-        this.playAt('rocket', e.x, e.z);
         break;
       }
       case 'explosion': {
@@ -1211,16 +778,12 @@ class Effects {
             0.18 + Math.random() * 0.16, 0.65 + Math.random() * 0.5, i % 3 === 0 ? Er.clodB : Er.clodA,
             { grav: 18, bounce: 0.15 });
         }
-        this.playAt('boom', e.x, e.z);
         break;
       }
       case 'clash':
-        this.playAt('clash', e.x, e.z, 0.78);
         if (Math.random() < 0.15) this.ember(e.x, e.y, e.z, 0, 3, 0, 0.34, 0.20);
         break;
       case 'charge':
-        if (e.u) this.playAt('bugle', e.u.x, e.u.z, 0.85);
-        else S.play('bugle', 0.8);
         this.game.note(e.u, `${e.u.name} charges!`);
         break;
       case 'rout':
