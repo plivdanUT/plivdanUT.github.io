@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Powder &amp; Hedgerow</title>
+<meta name="description" content="A small Napoleonic battle game drawn in low-resolution voxels, played in the browser.">
+<link rel="icon" type="image/png" href="../../images/favicon.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #1c1612; overflow: hidden; }
+  canvas { position: absolute; left: 0; top: 0; display: block; image-rendering: pixelated; }
+  #over { cursor: crosshair; touch-action: none; }
+  #err { display: none; position: absolute; left: 10%; right: 10%; top: 30%; color: #ecdfc0; font: 16px Georgia, serif; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<canvas id="over"></canvas>
+<div id="err"></div>
+<script src="js/util.js"></script>
+<script src="js/voxel.js"></script>
+<script src="js/models.js"></script>
+<script src="js/fields/ridge.js"></script>
+<script src="js/fields/mud.js"></script>
+<script src="js/fields/hedges.js"></script>
+<script src="js/fields/open.js"></script>
+<script src="js/fields/strips.js"></script>
+<script src="js/fields/snow.js"></script>
+<script src="js/fields/egypt.js"></script>
+<script src="js/map.js"></script>
+<script src="js/path.js"></script>
+<script src="js/render.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/replay.js"></script>
+<script src="js/learned.js"></script>
+<script src="js/command.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/despatch.js"></script>
+<script src="js/atlas.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/debug.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
