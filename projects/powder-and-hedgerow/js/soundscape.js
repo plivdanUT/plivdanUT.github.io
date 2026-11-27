@@ -978,12 +978,12 @@ class AudioDirector {
     const windMag = typeof WIND !== 'undefined' ? Math.hypot(WIND[0], WIND[1]) : 1.2;
     const pauseAmb = running ? 1.0 : 0.63; // -4 dB on pause
 
-    // 1. Aerial + seasonal wind (rises with camera altitude zN!)
-    const wBase = (0.045 + 0.11 * this.zN) * clamp(windMag / 1.4, 0.5, 1.6) * pauseAmb;
-    const wSeason = season === 'winter' ? 1.35 : season === 'desert' ? 1.25 : season === 'wet' ? 1.15 : 1.0;
-    S.setSlot('wind_body', Math.min(0.26, wBase * wSeason), 0, 600 + 800 * this.zN, 1, 0.4);
-    const whistleOn = season === 'winter' || season === 'desert' || this.zN > 0.55;
-    S.setSlot('wind_whistle', whistleOn ? Math.min(0.11, wBase * (season === 'winter' ? 0.55 : 0.28)) : 0, 0, 2600, 1, 0.45);
+    // 1. Subtle ground-level seasonal breeze only when zoomed in on harsh weather; silent when zoomed out.
+    const nearMask = Math.max(0, 1 - this.zN * 1.4);
+    const wSeason = season === 'winter' ? 0.028 : season === 'desert' ? 0.022 : 0;
+    const wGain = wSeason * nearMask * clamp(windMag / 1.4, 0.5, 1.4) * pauseAmb;
+    S.setSlot('wind_body', wGain, 0, 520, 1, 0.4);
+    S.setSlot('wind_whistle', 0, 0, 2000, 1, 0.4);
 
     // 2. Rain bed (wet map)
     S.setSlot('rain', isRain ? (0.14 - 0.04 * this.zN) * pauseAmb : 0, 0, 6800 - 2200 * this.zN, 1, 0.4);
