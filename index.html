@@ -71,7 +71,7 @@
           <p><b>Philip Livdan</b><br><a href="mailto:plivdan@utexas.edu">plivdan@utexas.edu</a></p>
         </div>
         <p>I am a PhD student in finance at the McCombs School of Business, The University of Texas at Austin.</p>
-        <p>My research interests are in theoretical and empirical finance, across both asset pricing and corporate finance. I am currently exploring two topics: what economic information machine learning models use when they predict stock and corporate bond returns, and how financial contracts allocate risk when the value of collateral depends on the decisions of a third party.</p>
+        <p>I work on theoretical and empirical finance across corporate finance and asset pricing. In corporate finance, I study how a risky firm issues safe debt by placing an asset outside the firm, and when that safety fails. In asset pricing, I study what economic information machine learning models use when they predict stock and corporate bond returns.</p>
         <p>My working papers are listed below.</p>
         <ul class="links">
           <li><a class="arrow" href="#research">Research</a></li>
@@ -87,23 +87,35 @@
         <p class="label">Abstract</p>
         <p>How does a risky firm issue safe debt, and when does that safety fail? I show that placing an asset outside the firm shields creditors from the firm's failure but leaves them exposed to declines in the asset's resale value. I compare American railroads' equipment trusts, which held title to locomotives and freight cars outside the firm, with the same railroads' mortgage bonds on track. During firm-specific receiverships, dealer quotes on trusts barely moved while mortgage quotes fell, and trust holders suffered no principal loss in most cases. In the Great Depression, when national freight traffic collapsed, dealers marked down distressed railroads' trusts well below par, though far above their mortgages. Yet receivers and reorganization trustees who sought relief generally postponed maturing principal rather than cutting it. Poor's and Moody's manuals record a principal loss on only one of roughly 112 series on railroads in proceedings by June 1936. Outside title alone guarantees payment on schedule in every state only up to what the asset would fetch in a slump, net of repossession costs.</p>
         <p>Draft available on request.</p>
+
+        <div class="figure">
+          <a href="images/safe-claims-seaboard-large.png"><img src="images/safe-claims-seaboard.png" width="590" height="227" alt="Dealer quotations for the Seaboard Air Line, September 30, 1933: first mortgage 20 bid and 35 ask, equipment trusts 55 bid and 65 ask"></a>
+          <p class="caption"><b>Figure 1.</b> Seaboard Air Line quotations in the <i>Bank and Quotation Record</i>, September 30, 1933. Bid and ask per 100 of par. A flat quote excludes accrued interest. FRASER item 553236, PDF page 83.</p>
+          <p><a class="arrow" href="images/safe-claims-seaboard-large.png">View larger image</a></p>
+        </div>
+
+        <div class="figure">
+          <a href="images/safe-claims-coverage-large.png"><img src="images/safe-claims-coverage.png" width="590" height="235" alt="Equipment trust and mortgage bond prices against coverage of fixed charges in 1904 to 1931, 1932 to 1935 and 1936 to 1939"></a>
+          <p class="caption"><b>Figure 2.</b> Equipment trust and mortgage prices by coverage of fixed charges. Each point averages railroad median prices per 100 of par within a bin of fixed-charge coverage from Moody's latest annual report. The sample comprises 1,541 railroad-dates with both claims quoted. Bins require five observations and exclude coverage at the lower cap of &minus;1. Bands give 95 percent bootstrap intervals, resampling railroads within each period.</p>
+          <p><a class="arrow" href="images/safe-claims-coverage-large.png">View larger image</a></p>
+        </div>
       </div>
 
       <div class="section paper" id="bonds">
         <h3>Image Encodings of Corporate Bond Trades</h3>
         <p class="meta">with Donal O'Cofaigh</p>
         <p class="label">Abstract</p>
-        <p>Images of corporate bond trading predict bond returns only when they show the timing of trades, and simple measures of trading frequency subsume that predictability. Unlike a stock, a corporate bond has no standard chart: many bonds go days without trading, prices vary with trade size within a day, and the transaction record identifies the side the customer took. We render the same 60-day window of TRACE transactions in several image formats and train an identical convolutional neural network on each format to predict the bond's next-month return in excess of cash-flow-matched Treasuries. Across roughly 3,000 bonds from 2002 to 2025, formats that display only prices and volume, including the bar chart used for stocks, have no out-of-sample predictive power. A format that displays the time between trades earns a decile long-short return of 0.23 percent per month from 2011 to 2025 (<i>t</i>&nbsp;=&nbsp;3.6). Its predictive coefficient becomes insignificant (<i>t</i>&nbsp;=&nbsp;1.5) once we control for bond characteristics and counts of trading activity.</p>
+        <p>We test whether images of corporate bond trading predict bond returns and find that they do so only when they show the timing of trades. Unlike a stock, a corporate bond has no standard chart. Many bonds go days without trading, prices vary with trade size within a day, and the transaction record identifies the side the customer took. Using TRACE transactions from 2002 to 2025, we render the same trading window in several image formats and train an identical convolutional neural network on each to predict the bond's next-month return in excess of cash-flow-matched Treasuries. Formats displaying only prices and volume, including the bar chart used for stocks, have no out-of-sample predictive power. A format showing the time between trades earns a decile long-short return of 0.23 percent per month from 2011 to 2025, yet simple measures of trading frequency subsume that predictability.</p>
 
         <div class="figure">
           <a href="images/bond-real-windows-large.png"><img src="images/bond-real-windows.png" width="590" height="443" alt="Four bonds, each drawn as raw trades and in four image formats"></a>
-          <p class="caption"><b>Figure 1.</b> Four 60-day windows of TRACE trades. The first column plots every trade. The other columns draw the same window as the bar chart of Jiang, Kelly and Xiu, as trades binned by price and day, as trade size against distance from the daily price, and as the time since the previous trade. Green marks customer buys, red customer sells, and blue interdealer trades.</p>
+          <p class="caption"><b>Figure 3.</b> Four 60-day windows of TRACE trades. The first column plots every trade. The other columns draw the same window as the bar chart of Jiang, Kelly and Xiu, as trades binned by price and day, as trade size against distance from the daily price, and as the time since the previous trade. Green marks customer buys, red customer sells, and blue interdealer trades.</p>
           <p><a class="arrow" href="images/bond-real-windows-large.png">View larger image</a></p>
         </div>
 
         <div class="figure">
           <a href="images/bond-formats-simulated-large.png"><img src="images/bond-formats-simulated.png" width="590" height="370" alt="Nine image formats on seven simulated bonds"></a>
-          <p class="caption"><b>Figure 2.</b> Nine image formats, in columns, on seven simulated bonds, in rows. From left to right the columns are trades binned by price and day, the stock bar chart, the daily price alone, trade size against markup, days since the previous trade, the issuer's bonds by maturity, peer bonds by duration and spread, a Gramian angular field, and a recurrence plot. The formats were designed on simulated trades before any were run on TRACE.</p>
+          <p class="caption"><b>Figure 4.</b> Nine image formats, in columns, on seven simulated bonds, in rows. From left to right the columns are trades binned by price and day, the stock bar chart, the daily price alone, trade size against markup, days since the previous trade, the issuer's bonds by maturity, peer bonds by duration and spread, a Gramian angular field, and a recurrence plot. The formats were designed on simulated trades before any were run on TRACE.</p>
           <p><a class="arrow" href="images/bond-formats-simulated-large.png">View larger image</a></p>
         </div>
       </div>
@@ -111,7 +123,13 @@
       <div class="section paper" id="images">
         <h3>What Explains Image-Based Returns?</h3>
         <p class="label">Abstract</p>
-        <p>The return predictability that an unsupervised model extracts from stock price charts is explained by a small set of standard price and volume variables. I train a variational autoencoder on 20-day price charts of U.S. stocks from 1992 to 2025. The model compresses each chart into sixteen latent variables and never observes returns. An equal-weighted long-short portfolio formed on these variables, with weights estimated through 2009, earns 7.2 percent per year out of sample from 2016 to 2025 (<i>t</i>&nbsp;=&nbsp;2.7), and its alpha relative to the Fama-French five factors, momentum, and short-term and long-term reversal is 7.7 percent (<i>t</i>&nbsp;=&nbsp;2.9). The value-weighted portfolio earns 2.2 percent (<i>t</i>&nbsp;=&nbsp;0.5). Eleven variables, among them the past 20-day return, the slope of the moving average, and price acceleration, span the predictive content of the image: the component of the signal orthogonal to them earns 1.2 percent per year (<i>t</i>&nbsp;=&nbsp;0.3).</p>
+        <p>I show that a small set of standard price and volume variables explains the return predictability an unsupervised model extracts from stock price charts. I train a variational autoencoder on 20-day price charts of U.S. stocks from 1992 to 2025, and the model compresses each chart into latent variables without seeing returns. An equal-weighted long-short portfolio formed on these variables, with weights estimated through 2009, earns 7.2 percent per year out of sample from 2016 to 2025. That portfolio also has a significant alpha relative to the Fama-French five factors, momentum, and short-term and long-term reversal, whereas the value-weighted portfolio earns no statistically significant return. Standard price and volume variables, among them the past 20-day return, the slope of the moving average, and price acceleration, span the predictive content of the image. The component of the signal orthogonal to them earns an insignificant 1.2 percent per year.</p>
+
+        <div class="figure">
+          <a href="images/image-returns-cumret-large.png"><img src="images/image-returns-cumret.png" width="590" height="303" alt="Cumulative return of the chart-image long-short portfolios and the market, 1992 to 2025"></a>
+          <p class="caption"><b>Figure 5.</b> Cumulative return of the chart-image long-short portfolio, equal-weighted (dotted) and value-weighted (dashed), and of the CRSP value-weighted market (solid), on a log scale. Portfolio weights are estimated on 1992 to 2009. The vertical lines mark the start of the validation period in 2010 and of the test period in 2016.</p>
+          <p><a class="arrow" href="images/image-returns-cumret-large.png">View larger image</a></p>
+        </div>
       </div>
 
       <h2 class="band" id="contact">Contact</h2>
