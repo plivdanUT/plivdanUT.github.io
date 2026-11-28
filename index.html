@@ -38,9 +38,9 @@
         <li><a href="#about">About</a></li>
         <li><a href="#research">Research</a>
           <ul>
+            <li><a href="#railroads">Safe claims on risky firms</a></li>
             <li><a href="#bonds">Bond trades as images</a></li>
             <li><a href="#images">Image-based returns</a></li>
-            <li><a href="#obsolescence">Financing obsolescence</a></li>
           </ul>
         </li>
         <li><a href="projects/">Projects</a></li>
@@ -62,13 +62,7 @@
           <h1>Philip Livdan</h1>
           <p>PhD student in finance<br>McCombs School of Business<br>The University of Texas at Austin</p>
         </div>
-        <div id="feature-tiles" aria-hidden="true">
-          <img src="images/tile-0.png" width="90" height="96" alt="">
-          <img src="images/tile-2.png" width="72" height="96" alt="">
-          <img src="images/tile-1.png" width="180" height="96" alt="">
-        </div>
       </div>
-      <p class="feature-note">Pictured above: simulated corporate bond trades drawn in three image formats.</p>
 
       <h2 class="band" id="about">About</h2>
       <div class="section">
@@ -87,6 +81,13 @@
 
       <h2 class="band" id="research">Research</h2>
       <p class="subhead">Working Papers</p>
+
+      <div class="section paper" id="railroads">
+        <h3>Safe Claims on Risky Firms: Evidence from Railroad Equipment Trusts</h3>
+        <p class="label">Abstract</p>
+        <p>How does a risky firm issue safe debt, and when does that safety fail? I show that placing an asset outside the firm shields creditors from the firm's failure but leaves them exposed to declines in the asset's resale value. I compare American railroads' equipment trusts, which held title to locomotives and freight cars outside the firm, with the same railroads' mortgage bonds on track. During firm-specific receiverships, dealer quotes on trusts barely moved while mortgage quotes fell, and trust holders suffered no principal loss in most cases. In the Great Depression, when national freight traffic collapsed, dealers marked down distressed railroads' trusts well below par, though far above their mortgages. Yet receivers and reorganization trustees who sought relief generally postponed maturing principal rather than cutting it. Poor's and Moody's manuals record a principal loss on only one of roughly 112 series on railroads in proceedings by June 1936. Outside title alone guarantees payment on schedule in every state only up to what the asset would fetch in a slump, net of repossession costs.</p>
+        <p>Draft available on request.</p>
+      </div>
 
       <div class="section paper" id="bonds">
         <h3>Image Encodings of Corporate Bond Trades</h3>
@@ -111,17 +112,6 @@
         <h3>What Explains Image-Based Returns?</h3>
         <p class="label">Abstract</p>
         <p>The return predictability that an unsupervised model extracts from stock price charts is explained by a small set of standard price and volume variables. I train a variational autoencoder on 20-day price charts of U.S. stocks from 1992 to 2025. The model compresses each chart into sixteen latent variables and never observes returns. An equal-weighted long-short portfolio formed on these variables, with weights estimated through 2009, earns 7.2 percent per year out of sample from 2016 to 2025 (<i>t</i>&nbsp;=&nbsp;2.7), and its alpha relative to the Fama-French five factors, momentum, and short-term and long-term reversal is 7.7 percent (<i>t</i>&nbsp;=&nbsp;2.9). The value-weighted portfolio earns 2.2 percent (<i>t</i>&nbsp;=&nbsp;0.5). Eleven variables, among them the past 20-day return, the slope of the moving average, and price acceleration, span the predictive content of the image: the component of the signal orthogonal to them earns 1.2 percent per year (<i>t</i>&nbsp;=&nbsp;0.3).</p>
-
-        <div class="figure">
-          <a href="images/image-returns-cumret-large.png"><img src="images/image-returns-cumret.png" width="590" height="303" alt="Cumulative return of the chart-image long-short portfolios and the market, 1992 to 2025"></a>
-          <p class="caption"><b>Figure 3.</b> Cumulative return of the chart-image long-short portfolio, equal-weighted (dotted) and value-weighted (dashed), and of the CRSP value-weighted market (solid), on a log scale. Portfolio weights are estimated on 1992 to 2009. The vertical lines mark the start of the validation period in 2010 and of the test period in 2016.</p>
-          <p><a class="arrow" href="images/image-returns-cumret-large.png">View larger image</a></p>
-        </div>
-      </div>
-
-      <div class="section paper" id="obsolescence">
-        <h3>Financing Obsolescence: Vendor Guarantees as Commitment When the Supplier Controls Depreciation</h3>
-        <p>When a supplier releases a new product generation, the older equipment its customers pledged as collateral loses value, so lenders restrict financing in advance. A residual-value guarantee from the supplier insures lenders and also commits the supplier to slower releases, which outside insurance cannot do. The setting is the financing of data-center GPUs.</p>
       </div>
 
       <h2 class="band" id="contact">Contact</h2>
